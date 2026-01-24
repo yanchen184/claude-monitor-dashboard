@@ -1,12 +1,12 @@
 import { initializeApp } from 'firebase/app';
-import { 
-  getDatabase, 
-  ref, 
-  push, 
-  get, 
+import {
+  getDatabase,
+  ref,
+  push,
+  get,
   set,
-  query, 
-  orderByChild, 
+  query,
+  orderByChild,
   limitToLast,
   onValue
 } from 'firebase/database';
@@ -26,6 +26,19 @@ const firebaseConfig = {
 // 初始化 Firebase
 const app = initializeApp(firebaseConfig);
 const database = getDatabase(app);
+
+// 監控任務類型
+export interface MonitorTask {
+  id: string;
+  name: string;
+  schedule: string;
+  nextRun: string;
+  prompt: string;
+  completed: boolean;
+  lastCompleted: string | null;
+  createdAt: string;
+  executing?: boolean;
+}
 
 // 監控記錄類型
 export interface MonitorLog {
@@ -51,10 +64,10 @@ export interface TaskStats {
 export async function writeMonitorLog(log: Omit<MonitorLog, 'id'>): Promise<string> {
   const logsRef = ref(database, 'claude-monitor/logs');
   const newLogRef = await push(logsRef, log);
-  
+
   // 更新任務統計
   await updateTaskStats(log.taskId, log.status === 'success');
-  
+
   return newLogRef.key || '';
 }
 
@@ -62,17 +75,17 @@ export async function writeMonitorLog(log: Omit<MonitorLog, 'id'>): Promise<stri
 async function updateTaskStats(taskId: string, isSuccess: boolean): Promise<void> {
   const statsRef = ref(database, `claude-monitor/tasks/${taskId}`);
   const snapshot = await get(statsRef);
-  
-  const currentStats: TaskStats = snapshot.exists() 
-    ? snapshot.val() 
+
+  const currentStats: TaskStats = snapshot.exists()
+    ? snapshot.val()
     : { taskId, lastRun: '', runCount: 0, successCount: 0 };
-  
+
   currentStats.lastRun = new Date().toISOString();
   currentStats.runCount += 1;
   if (isSuccess) {
     currentStats.successCount += 1;
   }
-  
+
   await set(statsRef, currentStats);
 }
 
@@ -81,11 +94,11 @@ export async function getMonitorLogs(limit: number = 50): Promise<MonitorLog[]> 
   const logsRef = ref(database, 'claude-monitor/logs');
   const logsQuery = query(logsRef, orderByChild('executedAt'), limitToLast(limit));
   const snapshot = await get(logsQuery);
-  
+
   if (!snapshot.exists()) {
     return [];
   }
-  
+
   const logs: MonitorLog[] = [];
   snapshot.forEach((childSnapshot) => {
     logs.push({
@@ -93,7 +106,7 @@ export async function getMonitorLogs(limit: number = 50): Promise<MonitorLog[]> 
       ...childSnapshot.val()
     });
   });
-  
+
   // 按時間倒序排列
   return logs.reverse();
 }
@@ -108,11 +121,11 @@ export async function getTaskLogs(taskId: string, limit: number = 20): Promise<M
 export async function getTaskStats(taskId: string): Promise<TaskStats | null> {
   const statsRef = ref(database, `claude-monitor/tasks/${taskId}`);
   const snapshot = await get(statsRef);
-  
+
   if (!snapshot.exists()) {
     return null;
   }
-  
+
   return snapshot.val();
 }
 
@@ -120,29 +133,81 @@ export async function getTaskStats(taskId: string): Promise<TaskStats | null> {
 export async function getAllTaskStats(): Promise<TaskStats[]> {
   const statsRef = ref(database, 'claude-monitor/tasks');
   const snapshot = await get(statsRef);
-  
+
   if (!snapshot.exists()) {
     return [];
   }
-  
+
   const stats: TaskStats[] = [];
   snapshot.forEach((childSnapshot) => {
     stats.push(childSnapshot.val());
   });
-  
+
   return stats;
+}
+
+// 獲取所有監控任務
+export async function getMonitorTasks(): Promise<MonitorTask[]> {
+  const tasksRef = ref(database, 'claude-monitor/tasks');
+  const snapshot = await get(tasksRef);
+
+  if (!snapshot.exists()) {
+    return [];
+  }
+
+  const tasks: MonitorTask[] = [];
+  snapshot.forEach((childSnapshot) => {
+    const task = childSnapshot.val();
+    // 只包含有 name 欄位的任務（排除統計資料）
+    if (task.name) {
+      tasks.push(task);
+    }
+  });
+
+  // 按 nextRun 排序
+  return tasks.sort((a, b) =>
+    new Date(a.nextRun || 0).getTime() - new Date(b.nextRun || 0).getTime()
+  );
+}
+
+// 即時訂閱任務更新
+export function subscribeToTasks(callback: (tasks: MonitorTask[]) => void): () => void {
+  const tasksRef = ref(database, 'claude-monitor/tasks');
+
+  const unsubscribe = onValue(tasksRef, (snapshot) => {
+    if (!snapshot.exists()) {
+      callback([]);
+      return;
+    }
+
+    const tasks: MonitorTask[] = [];
+    snapshot.forEach((childSnapshot) => {
+      const task = childSnapshot.val();
+      // 只包含有 name 欄位的任務（排除統計資料）
+      if (task.name) {
+        tasks.push(task);
+      }
+    });
+
+    // 按 nextRun 排序
+    callback(tasks.sort((a, b) =>
+      new Date(a.nextRun || 0).getTime() - new Date(b.nextRun || 0).getTime()
+    ));
+  });
+
+  return unsubscribe;
 }
 
 // 即時訂閱日誌更新
 export function subscribeToLogs(callback: (logs: MonitorLog[]) => void): () => void {
   const logsRef = ref(database, 'claude-monitor/logs');
-  
+
   const unsubscribe = onValue(logsRef, (snapshot) => {
     if (!snapshot.exists()) {
       callback([]);
       return;
     }
-    
+
     const logs: MonitorLog[] = [];
     snapshot.forEach((childSnapshot) => {
       logs.push({
@@ -150,13 +215,13 @@ export function subscribeToLogs(callback: (logs: MonitorLog[]) => void): () => v
         ...childSnapshot.val()
       });
     });
-    
+
     // 按時間倒序排列
-    callback(logs.sort((a, b) => 
+    callback(logs.sort((a, b) =>
       new Date(b.executedAt).getTime() - new Date(a.executedAt).getTime()
     ));
   });
-  
+
   return unsubscribe;
 }
 

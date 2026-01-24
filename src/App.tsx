@@ -1,9 +1,15 @@
 import { useState, useEffect } from 'react';
 import { Header, TaskCard, LogTable, LogDetail, StatsCard, WorkflowDiagram } from './components';
-import { getMonitorLogs, writeMonitorLog, type MonitorLog } from './lib/firebase';
+import {
+  getMonitorLogs,
+  writeMonitorLog,
+  subscribeToTasks,
+  type MonitorLog,
+  type MonitorTask
+} from './lib/firebase';
 
 // 模擬任務資料（實際使用時從 task-runner 取得）
-const mockTasks = [
+const fallbackTasks = [
   {
     taskId: 'seo-ai-lecturer',
     taskName: 'AI講師陳彥彤 SEO 監控',
@@ -35,8 +41,28 @@ const mockTasks = [
   },
 ];
 
+// 將 Firebase MonitorTask 轉換為 TaskCard props
+function convertTaskToCardProps(task: MonitorTask) {
+  // 映射狀態：executing -> warning, completed -> success, pending -> undefined
+  const getStatus = (): 'success' | 'warning' | 'error' | undefined => {
+    if (task.executing) return 'warning';
+    if (task.completed) return 'success';
+    return undefined;
+  };
+
+  return {
+    taskId: task.id,
+    taskName: task.name,
+    schedule: task.schedule,
+    lastRun: task.lastCompleted || '',
+    status: getStatus(),
+    nextRun: task.nextRun,
+    prompt: task.prompt,
+  };
+}
+
 // 模擬日誌資料（實際使用時從 Firebase 取得）
-const mockLogs: MonitorLog[] = [
+const fallbackLogs: MonitorLog[] = [
   {
     id: '1',
     taskId: 'seo-ai-lecturer',
@@ -81,11 +107,29 @@ const mockLogs: MonitorLog[] = [
 
 function App() {
   const [activeTab, setActiveTab] = useState<'dashboard' | 'workflow'>('dashboard');
-  const [logs, setLogs] = useState<MonitorLog[]>(mockLogs);
+  const [logs, setLogs] = useState<MonitorLog[]>(fallbackLogs);
   const [selectedLog, setSelectedLog] = useState<MonitorLog | null>(null);
   const [loading, setLoading] = useState(false);
   const [discordTestLoading, setDiscordTestLoading] = useState(false);
   const [discordTestResult, setDiscordTestResult] = useState<{success: boolean; message: string} | null>(null);
+
+  // Firebase 任務狀態
+  const [tasks, setTasks] = useState<MonitorTask[]>([]);
+  const [tasksLoading, setTasksLoading] = useState(true);
+
+  // 訂閱 Firebase 任務更新
+  useEffect(() => {
+    setTasksLoading(true);
+    const unsubscribe = subscribeToTasks((firebaseTasks) => {
+      setTasks(firebaseTasks);
+      setTasksLoading(false);
+    });
+
+    // 清理函數
+    return () => {
+      unsubscribe();
+    };
+  }, []);
 
   // 載入日誌
   useEffect(() => {
@@ -111,7 +155,7 @@ function App() {
   const handleTestDiscord = async () => {
     setDiscordTestLoading(true);
     setDiscordTestResult(null);
-    
+
     try {
       const testLog = {
         taskId: 'discord-test',
@@ -122,7 +166,7 @@ function App() {
         conclusion: '這是一則來自監控儀表板的測試通知',
         nextActions: ['確認 Discord 頻道是否收到通知']
       };
-      
+
       await writeMonitorLog(testLog);
       setDiscordTestResult({ success: true, message: '測試通知已發送！請檢查 Discord 頻道。' });
     } catch (error) {
@@ -132,8 +176,9 @@ function App() {
     }
   };
 
-  // 計算統計
-  const totalTasks = mockTasks.length;
+  // 計算統計 - 優先使用 Firebase 任務
+  const displayTasks = tasks.length > 0 ? tasks : [];
+  const totalTasks = displayTasks.length > 0 ? displayTasks.length : fallbackTasks.length;
   const successCount = logs.filter(log => log.status === 'success').length;
   const totalLogs = logs.length;
   const successRate = totalLogs > 0 ? Math.round((successCount / totalLogs) * 100) : 0;
@@ -232,21 +277,47 @@ function App() {
 
         {/* 任務列表 */}
         <section className="mb-8">
-          <h2 className="text-xl font-bold text-gray-800 mb-4">監控任務</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {mockTasks.map((task) => (
-              <TaskCard
-                key={task.taskId}
-                taskId={task.taskId}
-                taskName={task.taskName}
-                schedule={task.schedule}
-                lastRun={task.lastRun}
-                status={task.status}
-                nextRun={task.nextRun}
-                prompt={task.prompt}
-              />
-            ))}
-          </div>
+          <h2 className="text-xl font-bold text-gray-800 mb-4">
+            監控任務
+            {tasks.length > 0 && (
+              <span className="ml-2 text-sm font-normal text-green-600">(Firebase 即時同步)</span>
+            )}
+          </h2>
+          {tasksLoading ? (
+            <div className="bg-white rounded-xl shadow-md p-8 text-center">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 mx-auto"></div>
+              <p className="mt-4 text-gray-500">載入任務中...</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {tasks.length > 0 ? (
+                // 使用 Firebase 任務
+                tasks.map((task) => {
+                  const cardProps = convertTaskToCardProps(task);
+                  return (
+                    <TaskCard
+                      key={cardProps.taskId}
+                      {...cardProps}
+                    />
+                  );
+                })
+              ) : (
+                // 使用備用任務
+                fallbackTasks.map((task) => (
+                  <TaskCard
+                    key={task.taskId}
+                    taskId={task.taskId}
+                    taskName={task.taskName}
+                    schedule={task.schedule}
+                    lastRun={task.lastRun}
+                    status={task.status}
+                    nextRun={task.nextRun}
+                    prompt={task.prompt}
+                  />
+                ))
+              )}
+            </div>
+          )}
         </section>
 
         {/* 執行記錄 */}
