@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react';
-import { Header, TaskTable, LogTable, LogDetail, StatsCard, WorkflowDiagram, ConfirmModal } from './components';
+import { Header, TaskTable, LogTable, LogDetail, StatsCard, WorkflowDiagram, ConfirmModal, AddTaskModal } from './components';
+import { type TaskFormData } from './components/AddTaskModal';
 import {
   getMonitorLogs,
   deleteMonitorTask,
   updateTaskNextRun,
+  addMonitorTask,
   subscribeToTasks,
   type MonitorLog,
   type MonitorTask
@@ -67,6 +69,9 @@ function App() {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [taskToDelete, setTaskToDelete] = useState<MonitorTask | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+
+  // 新增任務相關狀態
+  const [addModalOpen, setAddModalOpen] = useState(false);
 
   // 訂閱 Firebase 任務更新
   useEffect(() => {
@@ -140,6 +145,11 @@ function App() {
     }
   };
 
+  // 新增任務處理器
+  const handleAddTask = async (taskData: TaskFormData) => {
+    await addMonitorTask(taskData);
+  };
+
   // 計算統計
   const totalTasks = tasks.length;
   const successCount = logs.filter(log => log.status === 'success').length;
@@ -204,12 +214,23 @@ function App() {
 
         {/* 任務列表 */}
         <section className="mb-8">
-          <h2 className="text-xl font-bold text-gray-800 mb-4">
-            監控任務
-            {tasks.length > 0 && (
-              <span className="ml-2 text-sm font-normal text-green-600">(Firebase 即時同步)</span>
-            )}
-          </h2>
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl font-bold text-gray-800">
+              監控任務
+              {tasks.length > 0 && (
+                <span className="ml-2 text-sm font-normal text-green-600">(Firebase 即時同步)</span>
+              )}
+            </h2>
+            <button
+              onClick={() => setAddModalOpen(true)}
+              className="flex items-center px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors shadow-sm"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+              </svg>
+              新增任務
+            </button>
+          </div>
           {tasksLoading ? (
             <div className="bg-white rounded-xl shadow-md p-8 text-center">
               <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 mx-auto"></div>
@@ -260,11 +281,18 @@ function App() {
         isLoading={deleteLoading}
       />
 
+      {/* 新增任務 Modal */}
+      <AddTaskModal
+        isOpen={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        onSubmit={handleAddTask}
+      />
+
       {/* Footer */}
       <footer className="bg-white border-t mt-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
           <p className="text-center text-gray-500 text-sm">
-            Claude Code 監控系統 v1.1.0 |
+            Claude Code 監控系統 v1.2.0 |
             <a
               href="https://github.com/yanchen184"
               target="_blank"
