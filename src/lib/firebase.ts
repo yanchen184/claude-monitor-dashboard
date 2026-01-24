@@ -32,6 +32,7 @@ const database = getDatabase(app);
 export interface MonitorTask {
   id: string;
   name: string;
+  goal: string;  // 任務目標，用於判斷任務是否達成
   schedule: string;
   nextRun: string;
   prompt: string;
@@ -230,6 +231,55 @@ export function subscribeToLogs(callback: (logs: MonitorLog[]) => void): () => v
 export async function deleteMonitorTask(taskId: string): Promise<void> {
   const taskRef = ref(database, `claude-monitor/tasks/${taskId}`);
   await remove(taskRef);
+}
+
+// 新增監控任務
+export async function addMonitorTask(
+  task: Omit<MonitorTask, 'completed' | 'lastCompleted' | 'createdAt' | 'executing'>
+): Promise<void> {
+  const taskRef = ref(database, `claude-monitor/tasks/${task.id}`);
+  await set(taskRef, {
+    ...task,
+    completed: false,
+    lastCompleted: null,
+    createdAt: new Date().toISOString(),
+    executing: false,
+  });
+}
+
+// 更新任務的下次執行時間
+export async function updateTaskNextRun(taskId: string, nextRun: string): Promise<void> {
+  const taskRef = ref(database, `claude-monitor/tasks/${taskId}`);
+  const snapshot = await get(taskRef);
+
+  if (!snapshot.exists()) {
+    throw new Error(`Task ${taskId} not found`);
+  }
+
+  const task = snapshot.val();
+  await set(taskRef, {
+    ...task,
+    nextRun,
+  });
+}
+
+// 更新任務（部分更新）
+export async function updateMonitorTask(
+  taskId: string,
+  updates: Partial<Pick<MonitorTask, 'name' | 'goal' | 'schedule' | 'nextRun' | 'prompt'>>
+): Promise<void> {
+  const taskRef = ref(database, `claude-monitor/tasks/${taskId}`);
+  const snapshot = await get(taskRef);
+
+  if (!snapshot.exists()) {
+    throw new Error(`Task ${taskId} not found`);
+  }
+
+  const task = snapshot.val();
+  await set(taskRef, {
+    ...task,
+    ...updates,
+  });
 }
 
 export { database, app };

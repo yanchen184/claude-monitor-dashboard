@@ -3,6 +3,7 @@ import { Header, TaskTable, LogTable, LogDetail, StatsCard, WorkflowDiagram, Con
 import {
   getMonitorLogs,
   deleteMonitorTask,
+  updateTaskNextRun,
   subscribeToTasks,
   type MonitorLog,
   type MonitorTask
@@ -130,6 +131,15 @@ function App() {
     setTaskToDelete(null);
   };
 
+  // 更新任務執行時間處理器
+  const handleUpdateNextRun = async (taskId: string, nextRun: string) => {
+    try {
+      await updateTaskNextRun(taskId, nextRun);
+    } catch (error) {
+      console.error('Failed to update task next run:', error);
+    }
+  };
+
   // 計算統計
   const totalTasks = tasks.length;
   const successCount = logs.filter(log => log.status === 'success').length;
@@ -209,6 +219,7 @@ function App() {
             <TaskTable
               tasks={tasks}
               onDeleteTask={handleDeleteClick}
+              onUpdateNextRun={handleUpdateNextRun}
             />
           )}
         </section>

@@ -7,3 +7,4 @@ export { StatsCard } from './StatsCard';
 export { WorkflowDiagram } from './WorkflowDiagram';
 export { AnimatedWorkflow } from './AnimatedWorkflow';
 export { ConfirmModal } from './ConfirmModal';
+export { AddTaskModal } from './AddTaskModal';

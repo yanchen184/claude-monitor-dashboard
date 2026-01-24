@@ -5,6 +5,7 @@ import { statusColors, scheduleLabels } from '../lib/types';
 interface TaskTableProps {
   tasks: MonitorTask[];
   onDeleteTask?: (taskId: string) => void;
+  onUpdateNextRun?: (taskId: string, nextRun: string) => void;
 }
 
 // 計算剩餘時間的函數
@@ -42,15 +43,27 @@ const getStatusDisplay = (task: MonitorTask): { label: string; type: 'success' |
   return { label: '待執行', type: 'success' };
 };
 
+// 取得本地時間字串用於 datetime-local input
+const getLocalDateTimeString = (dateString: string): string => {
+  const date = new Date(dateString);
+  const offset = date.getTimezoneOffset();
+  const localTime = new Date(date.getTime() - offset * 60 * 1000);
+  return localTime.toISOString().slice(0, 16);
+};
+
 // 單一任務行組件
 function TaskRow({
   task,
-  onDelete
+  onDelete,
+  onUpdateNextRun
 }: {
   task: MonitorTask;
   onDelete?: (taskId: string) => void;
+  onUpdateNextRun?: (taskId: string, nextRun: string) => void;
 }) {
   const [, setTick] = useState(0);
+  const [isEditingTime, setIsEditingTime] = useState(false);
+  const [editingNextRun, setEditingNextRun] = useState('');
   const statusInfo = getStatusDisplay(task);
   const colors = statusColors[statusInfo.type];
 
@@ -73,11 +86,36 @@ function TaskRow({
     onDelete?.(task.id);
   };
 
+  const handleEditTimeClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (task.nextRun) {
+      setEditingNextRun(getLocalDateTimeString(task.nextRun));
+    }
+    setIsEditingTime(true);
+  };
+
+  const handleSaveTime = () => {
+    if (editingNextRun && onUpdateNextRun) {
+      onUpdateNextRun(task.id, new Date(editingNextRun).toISOString());
+    }
+    setIsEditingTime(false);
+  };
+
+  const handleCancelEdit = () => {
+    setIsEditingTime(false);
+    setEditingNextRun('');
+  };
+
   return (
     <tr className="hover:bg-gray-50">
-      <td className="px-6 py-4 whitespace-nowrap">
+      <td className="px-6 py-4">
         <div className="text-sm font-medium text-gray-900">{task.name}</div>
-        <div className="text-sm text-gray-500">{task.id}</div>
+        <div className="text-xs text-gray-500">{task.id}</div>
+        {task.goal && (
+          <div className="mt-1 text-xs text-primary-600 bg-primary-50 px-2 py-1 rounded inline-block">
+            目標：{task.goal}
+          </div>
+        )}
       </td>
       <td className="px-6 py-4 whitespace-nowrap">
         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${colors.bg} ${colors.text}`}>
@@ -90,11 +128,51 @@ function TaskRow({
         </div>
       </td>
       <td className="px-6 py-4 whitespace-nowrap">
-        <div className="text-sm text-gray-900">
-          {formatDateTime(task.nextRun)}
-        </div>
-        {task.nextRun && timeRemaining && (
-          <div className="text-xs text-primary-600 mt-1">{timeRemaining}</div>
+        {isEditingTime ? (
+          <div className="flex flex-col gap-2">
+            <input
+              type="datetime-local"
+              value={editingNextRun}
+              onChange={(e) => setEditingNextRun(e.target.value)}
+              className="text-sm border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-2 focus:ring-primary-500"
+            />
+            <div className="flex gap-1">
+              <button
+                onClick={handleSaveTime}
+                className="text-xs bg-primary-600 text-white px-2 py-1 rounded hover:bg-primary-700 transition-colors"
+              >
+                儲存
+              </button>
+              <button
+                onClick={handleCancelEdit}
+                className="text-xs bg-gray-200 text-gray-700 px-2 py-1 rounded hover:bg-gray-300 transition-colors"
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="group flex items-center gap-1">
+            <div>
+              <div className="text-sm text-gray-900">
+                {formatDateTime(task.nextRun)}
+              </div>
+              {task.nextRun && timeRemaining && (
+                <div className="text-xs text-primary-600 mt-1">{timeRemaining}</div>
+              )}
+            </div>
+            {onUpdateNextRun && (
+              <button
+                onClick={handleEditTimeClick}
+                className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-primary-600 p-1 rounded transition-all"
+                title="修改執行時間"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                </svg>
+              </button>
+            )}
+          </div>
         )}
       </td>
       <td className="px-6 py-4 whitespace-nowrap">
@@ -119,7 +197,7 @@ function TaskRow({
   );
 }
 
-export function TaskTable({ tasks, onDeleteTask }: TaskTableProps) {
+export function TaskTable({ tasks, onDeleteTask, onUpdateNextRun }: TaskTableProps) {
   if (tasks.length === 0) {
     return (
       <div className="bg-white rounded-xl shadow-md p-8 text-center">
@@ -163,6 +241,7 @@ export function TaskTable({ tasks, onDeleteTask }: TaskTableProps) {
                 key={task.id}
                 task={task}
                 onDelete={onDeleteTask}
+                onUpdateNextRun={onUpdateNextRun}
               />
             ))}
           </tbody>
