@@ -1,0 +1,163 @@
+import { initializeApp } from 'firebase/app';
+import { 
+  getDatabase, 
+  ref, 
+  push, 
+  get, 
+  set,
+  query, 
+  orderByChild, 
+  limitToLast,
+  onValue
+} from 'firebase/database';
+
+// Firebase 配置 - 使用 forbidden-beauty 專案
+const firebaseConfig = {
+  apiKey: "AIzaSyDrAsh4pLbCebHSogupG8daABhRYdI2prk",
+  authDomain: "forbidden-beauty.firebaseapp.com",
+  databaseURL: "https://forbidden-beauty-default-rtdb.firebaseio.com",
+  projectId: "forbidden-beauty",
+  storageBucket: "forbidden-beauty.firebasestorage.app",
+  messagingSenderId: "648798597728",
+  appId: "1:648798597728:web:b4a446788abf83ea518905",
+  measurementId: "G-YGWRFWMNK3"
+};
+
+// 初始化 Firebase
+const app = initializeApp(firebaseConfig);
+const database = getDatabase(app);
+
+// 監控記錄類型
+export interface MonitorLog {
+  id?: string;
+  taskId: string;
+  taskName: string;
+  executedAt: string;
+  status: 'success' | 'warning' | 'error';
+  results: Record<string, unknown>;
+  conclusion: string;
+  nextActions: string[];
+}
+
+// 任務統計類型
+export interface TaskStats {
+  taskId: string;
+  lastRun: string;
+  runCount: number;
+  successCount: number;
+}
+
+// 寫入監控日誌
+export async function writeMonitorLog(log: Omit<MonitorLog, 'id'>): Promise<string> {
+  const logsRef = ref(database, 'claude-monitor/logs');
+  const newLogRef = await push(logsRef, log);
+  
+  // 更新任務統計
+  await updateTaskStats(log.taskId, log.status === 'success');
+  
+  return newLogRef.key || '';
+}
+
+// 更新任務統計
+async function updateTaskStats(taskId: string, isSuccess: boolean): Promise<void> {
+  const statsRef = ref(database, `claude-monitor/tasks/${taskId}`);
+  const snapshot = await get(statsRef);
+  
+  const currentStats: TaskStats = snapshot.exists() 
+    ? snapshot.val() 
+    : { taskId, lastRun: '', runCount: 0, successCount: 0 };
+  
+  currentStats.lastRun = new Date().toISOString();
+  currentStats.runCount += 1;
+  if (isSuccess) {
+    currentStats.successCount += 1;
+  }
+  
+  await set(statsRef, currentStats);
+}
+
+// 獲取監控日誌
+export async function getMonitorLogs(limit: number = 50): Promise<MonitorLog[]> {
+  const logsRef = ref(database, 'claude-monitor/logs');
+  const logsQuery = query(logsRef, orderByChild('executedAt'), limitToLast(limit));
+  const snapshot = await get(logsQuery);
+  
+  if (!snapshot.exists()) {
+    return [];
+  }
+  
+  const logs: MonitorLog[] = [];
+  snapshot.forEach((childSnapshot) => {
+    logs.push({
+      id: childSnapshot.key || '',
+      ...childSnapshot.val()
+    });
+  });
+  
+  // 按時間倒序排列
+  return logs.reverse();
+}
+
+// 獲取特定任務的日誌
+export async function getTaskLogs(taskId: string, limit: number = 20): Promise<MonitorLog[]> {
+  const logs = await getMonitorLogs(100);
+  return logs.filter(log => log.taskId === taskId).slice(0, limit);
+}
+
+// 獲取任務統計
+export async function getTaskStats(taskId: string): Promise<TaskStats | null> {
+  const statsRef = ref(database, `claude-monitor/tasks/${taskId}`);
+  const snapshot = await get(statsRef);
+  
+  if (!snapshot.exists()) {
+    return null;
+  }
+  
+  return snapshot.val();
+}
+
+// 獲取所有任務統計
+export async function getAllTaskStats(): Promise<TaskStats[]> {
+  const statsRef = ref(database, 'claude-monitor/tasks');
+  const snapshot = await get(statsRef);
+  
+  if (!snapshot.exists()) {
+    return [];
+  }
+  
+  const stats: TaskStats[] = [];
+  snapshot.forEach((childSnapshot) => {
+    stats.push(childSnapshot.val());
+  });
+  
+  return stats;
+}
+
+// 即時訂閱日誌更新
+export function subscribeToLogs(callback: (logs: MonitorLog[]) => void): () => void {
+  const logsRef = ref(database, 'claude-monitor/logs');
+  
+  const unsubscribe = onValue(logsRef, (snapshot) => {
+    if (!snapshot.exists()) {
+      callback([]);
+      return;
+    }
+    
+    const logs: MonitorLog[] = [];
+    snapshot.forEach((childSnapshot) => {
+      logs.push({
+        id: childSnapshot.key || '',
+        ...childSnapshot.val()
+      });
+    });
+    
+    // 按時間倒序排列
+    callback(logs.sort((a, b) => 
+      new Date(b.executedAt).getTime() - new Date(a.executedAt).getTime()
+    ));
+  });
+  
+  return unsubscribe;
+}
+
+export { database, app };
