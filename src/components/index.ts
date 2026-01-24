@@ -1,6 +1,9 @@
 export { Header } from './Header';
 export { TaskCard } from './TaskCard';
+export { TaskTable } from './TaskTable';
 export { LogTable } from './LogTable';
 export { LogDetail } from './LogDetail';
 export { StatsCard } from './StatsCard';
 export { WorkflowDiagram } from './WorkflowDiagram';
+export { AnimatedWorkflow } from './AnimatedWorkflow';
+export { ConfirmModal } from './ConfirmModal';

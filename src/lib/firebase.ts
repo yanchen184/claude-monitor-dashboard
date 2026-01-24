@@ -5,6 +5,7 @@ import {
   push,
   get,
   set,
+  remove,
   query,
   orderByChild,
   limitToLast,
@@ -223,6 +224,12 @@ export function subscribeToLogs(callback: (logs: MonitorLog[]) => void): () => v
   });
 
   return unsubscribe;
+}
+
+// 刪除監控任務
+export async function deleteMonitorTask(taskId: string): Promise<void> {
+  const taskRef = ref(database, `claude-monitor/tasks/${taskId}`);
+  await remove(taskRef);
 }
 
 export { database, app };
