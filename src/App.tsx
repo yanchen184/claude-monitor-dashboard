@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Header, TaskCard, LogTable, LogDetail, StatsCard } from './components';
+import { Header, TaskCard, LogTable, LogDetail, StatsCard, WorkflowDiagram } from './components';
 import { getMonitorLogs, writeMonitorLog, type MonitorLog } from './lib/firebase';
 
 // 模擬任務資料（實際使用時從 task-runner 取得）
@@ -80,6 +80,7 @@ const mockLogs: MonitorLog[] = [
 ];
 
 function App() {
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'workflow'>('dashboard');
   const [logs, setLogs] = useState<MonitorLog[]>(mockLogs);
   const [selectedLog, setSelectedLog] = useState<MonitorLog | null>(null);
   const [loading, setLoading] = useState(false);
@@ -142,6 +143,25 @@ function App() {
       <Header title="監控儀表板" />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Tab 導航 */}
+        <div className="flex border-b border-gray-200 mb-6">
+          <button
+            onClick={() => setActiveTab('dashboard')}
+            className={`px-6 py-3 font-medium transition-colors ${activeTab === 'dashboard' ? 'border-b-2 border-primary-600 text-primary-600' : 'text-gray-500 hover:text-gray-700'}`}
+          >
+            監控儀表板
+          </button>
+          <button
+            onClick={() => setActiveTab('workflow')}
+            className={`px-6 py-3 font-medium transition-colors ${activeTab === 'workflow' ? 'border-b-2 border-primary-600 text-primary-600' : 'text-gray-500 hover:text-gray-700'}`}
+          >
+            流程說明
+          </button>
+        </div>
+
+        {/* 根據 activeTab 顯示不同內容 */}
+        {activeTab === 'dashboard' ? (
+          <>
         {/* 統計卡片 */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
           <StatsCard
@@ -241,6 +261,10 @@ function App() {
             <LogTable logs={logs} onSelectLog={setSelectedLog} />
           )}
         </section>
+          </>
+        ) : (
+          <WorkflowDiagram />
+        )}
       </main>
 
       {/* 日誌詳情 Modal */}
