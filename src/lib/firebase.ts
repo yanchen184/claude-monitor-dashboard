@@ -355,7 +355,7 @@ export async function deleteScheduledTask(taskId: string): Promise<void> {
 // 更新排程任務（部分更新）
 export async function updateScheduledTask(
   taskId: string,
-  updates: Partial<Pick<ScheduledTask, 'max_retries' | 'retry_delay_minutes' | 'timeout_seconds'>>
+  updates: Partial<Pick<ScheduledTask, 'max_retries' | 'retry_delay_minutes' | 'timeout_seconds' | 'additional_prompt'>>
 ): Promise<void> {
   const taskRef = ref(database, `${TASK_SCHEDULER_PATH}/${taskId}`);
   const snapshot = await get(taskRef);

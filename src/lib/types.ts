@@ -39,6 +39,7 @@ export interface ScheduledTask {
   created_at: string;
   last_executed_at: string | null;
   execution_history: ExecutionRecord[];  // 執行歷史
+  additional_prompt: string | null;      // 額外提示詞（用戶輸入，下次重試時使用）
   next_task_id: string | null;
   parent_task_id: string | null;
 }

@@ -115,7 +115,7 @@ function App() {
   // 更新任務設定
   const handleUpdateTask = async (
     taskId: string,
-    updates: Partial<Pick<ScheduledTask, 'max_retries' | 'retry_delay_minutes' | 'timeout_seconds'>>
+    updates: Partial<Pick<ScheduledTask, 'max_retries' | 'retry_delay_minutes' | 'timeout_seconds' | 'additional_prompt'>>
   ) => {
     try {
       await updateScheduledTask(taskId, updates);
@@ -124,6 +124,11 @@ function App() {
       console.error('Failed to update task:', error);
       throw error; // 讓 Modal 知道更新失敗
     }
+  };
+
+  // 更新額外提示詞
+  const handleUpdateAdditionalPrompt = async (taskId: string, additionalPrompt: string) => {
+    await handleUpdateTask(taskId, { additional_prompt: additionalPrompt });
   };
 
   // 計算統計數據
@@ -257,6 +262,7 @@ function App() {
                   tasks={filteredTasks}
                   onSelectTask={handleSelectTask}
                   onDeleteTask={handleDeleteClick}
+                  onUpdateAdditionalPrompt={handleUpdateAdditionalPrompt}
                 />
               )}
             </section>
