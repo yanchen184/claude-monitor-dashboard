@@ -97,13 +97,29 @@ function ExecutionHistoryItem({ record, isLatest }: {
             {record.goal_achieved ? '目標達成' : '目標未達成'}
           </span>
         </div>
-        <p className="mt-1 text-sm text-gray-700 line-clamp-2">
-          {record.summary || '無摘要'}
-        </p>
-        {record.action_taken && (
-          <p className="mt-1 text-xs text-gray-500">
-            修正動作：{record.action_taken.substring(0, 100)}...
+        {record.summary && record.summary.length > 80 ? (
+          <details className="mt-1">
+            <summary className="text-sm text-gray-700 cursor-pointer hover:text-gray-900">
+              {record.summary.substring(0, 80)}...
+            </summary>
+            <p className="mt-1 text-sm text-gray-600 whitespace-pre-wrap bg-gray-50 p-2 rounded">
+              {record.summary}
+            </p>
+          </details>
+        ) : (
+          <p className="mt-1 text-sm text-gray-700">
+            {record.summary || '無摘要'}
           </p>
+        )}
+        {record.action_taken && (
+          <details className="mt-1">
+            <summary className="text-xs text-gray-500 cursor-pointer hover:text-gray-700">
+              修正動作：{record.action_taken.substring(0, 50)}...
+            </summary>
+            <p className="mt-1 text-xs text-gray-600 whitespace-pre-wrap bg-gray-50 p-2 rounded">
+              {record.action_taken}
+            </p>
+          </details>
         )}
       </div>
     </div>
