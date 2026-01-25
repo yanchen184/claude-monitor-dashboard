@@ -465,6 +465,9 @@ function ExpandableTaskRow({
   );
 }
 
+// 每頁顯示數量選項
+const PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
+
 // 主表格元件
 export function ScheduledTaskTable({
   tasks,
@@ -472,6 +475,27 @@ export function ScheduledTaskTable({
   onDeleteTask,
   onUpdateAdditionalPrompt,
 }: ScheduledTaskTableProps) {
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  // 按觸發時間排序：時間近的在前面
+  const sortedTasks = [...tasks].sort((a, b) => {
+    return new Date(a.trigger_time).getTime() - new Date(b.trigger_time).getTime();
+  });
+
+  // 計算分頁
+  const totalPages = Math.ceil(sortedTasks.length / pageSize);
+  const startIndex = (currentPage - 1) * pageSize;
+  const endIndex = startIndex + pageSize;
+  const paginatedTasks = sortedTasks.slice(startIndex, endIndex);
+
+  // 當 tasks 或 pageSize 改變時，確保 currentPage 有效
+  useEffect(() => {
+    if (currentPage > totalPages && totalPages > 0) {
+      setCurrentPage(totalPages);
+    }
+  }, [tasks.length, pageSize, currentPage, totalPages]);
+
   if (tasks.length === 0) {
     return (
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-12 text-center">
@@ -487,11 +511,6 @@ export function ScheduledTaskTable({
     );
   }
 
-  // 按觸發時間排序：時間近的在前面
-  const sortedTasks = [...tasks].sort((a, b) => {
-    return new Date(a.trigger_time).getTime() - new Date(b.trigger_time).getTime();
-  });
-
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
       {/* 表頭 */}
@@ -505,7 +524,7 @@ export function ScheduledTaskTable({
 
       {/* 任務列表 */}
       <div className="divide-y divide-gray-100">
-        {sortedTasks.map((task) => (
+        {paginatedTasks.map((task) => (
           <ExpandableTaskRow
             key={task.id}
             task={task}
@@ -515,6 +534,123 @@ export function ScheduledTaskTable({
           />
         ))}
       </div>
+
+      {/* 分頁控制 */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between px-4 py-3 bg-gray-50 border-t border-gray-100">
+          {/* 左側：顯示資訊 */}
+          <div className="flex items-center gap-4">
+            <span className="text-sm text-gray-600">
+              顯示 {startIndex + 1}-{Math.min(endIndex, sortedTasks.length)} / 共 {sortedTasks.length} 筆
+            </span>
+            <div className="flex items-center gap-2">
+              <label className="text-sm text-gray-500">每頁</label>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setCurrentPage(1);
+                }}
+                className="px-2 py-1 text-sm border border-gray-300 rounded-lg
+                  focus:ring-2 focus:ring-primary-300 focus:border-primary-300"
+              >
+                {PAGE_SIZE_OPTIONS.map(size => (
+                  <option key={size} value={size}>{size}</option>
+                ))}
+              </select>
+              <span className="text-sm text-gray-500">筆</span>
+            </div>
+          </div>
+
+          {/* 右側：分頁按鈕 */}
+          <div className="flex items-center gap-1">
+            {/* 第一頁 */}
+            <button
+              onClick={() => setCurrentPage(1)}
+              disabled={currentPage === 1}
+              className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100
+                rounded-lg disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              title="第一頁"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                  d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
+              </svg>
+            </button>
+
+            {/* 上一頁 */}
+            <button
+              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+              disabled={currentPage === 1}
+              className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100
+                rounded-lg disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              title="上一頁"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                  d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+
+            {/* 頁碼 */}
+            <div className="flex items-center gap-1 px-2">
+              {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                let pageNum: number;
+                if (totalPages <= 5) {
+                  pageNum = i + 1;
+                } else if (currentPage <= 3) {
+                  pageNum = i + 1;
+                } else if (currentPage >= totalPages - 2) {
+                  pageNum = totalPages - 4 + i;
+                } else {
+                  pageNum = currentPage - 2 + i;
+                }
+                return (
+                  <button
+                    key={pageNum}
+                    onClick={() => setCurrentPage(pageNum)}
+                    className={`w-8 h-8 text-sm font-medium rounded-lg transition-colors ${
+                      currentPage === pageNum
+                        ? 'bg-primary-600 text-white'
+                        : 'text-gray-600 hover:bg-gray-100'
+                    }`}
+                  >
+                    {pageNum}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 下一頁 */}
+            <button
+              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+              disabled={currentPage === totalPages}
+              className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100
+                rounded-lg disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              title="下一頁"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                  d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+
+            {/* 最後一頁 */}
+            <button
+              onClick={() => setCurrentPage(totalPages)}
+              disabled={currentPage === totalPages}
+              className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100
+                rounded-lg disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              title="最後一頁"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                  d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
