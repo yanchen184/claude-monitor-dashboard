@@ -282,4 +282,80 @@ export async function updateMonitorTask(
   });
 }
 
+// ============================================================
+// Claude Task Scheduler 相關函式
+// ============================================================
+
+import type { ScheduledTask } from './types';
+
+const TASK_SCHEDULER_PATH = 'claude-task-scheduler/tasks';
+
+// 獲取所有排程任務
+export async function getScheduledTasks(): Promise<ScheduledTask[]> {
+  const tasksRef = ref(database, TASK_SCHEDULER_PATH);
+  const snapshot = await get(tasksRef);
+
+  if (!snapshot.exists()) {
+    return [];
+  }
+
+  const tasks: ScheduledTask[] = [];
+  snapshot.forEach((childSnapshot) => {
+    tasks.push(childSnapshot.val());
+  });
+
+  // 按 trigger_time 排序
+  return tasks.sort((a, b) =>
+    new Date(a.trigger_time).getTime() - new Date(b.trigger_time).getTime()
+  );
+}
+
+// 即時訂閱排程任務更新
+export function subscribeToScheduledTasks(callback: (tasks: ScheduledTask[]) => void): () => void {
+  const tasksRef = ref(database, TASK_SCHEDULER_PATH);
+
+  const unsubscribe = onValue(tasksRef, (snapshot) => {
+    if (!snapshot.exists()) {
+      callback([]);
+      return;
+    }
+
+    const tasks: ScheduledTask[] = [];
+    snapshot.forEach((childSnapshot) => {
+      tasks.push(childSnapshot.val());
+    });
+
+    // 按 trigger_time 排序
+    callback(tasks.sort((a, b) =>
+      new Date(a.trigger_time).getTime() - new Date(b.trigger_time).getTime()
+    ));
+  });
+
+  return unsubscribe;
+}
+
+// 獲取單一排程任務
+export async function getScheduledTask(taskId: string): Promise<ScheduledTask | null> {
+  const taskRef = ref(database, `${TASK_SCHEDULER_PATH}/${taskId}`);
+  const snapshot = await get(taskRef);
+
+  if (!snapshot.exists()) {
+    return null;
+  }
+
+  return snapshot.val();
+}
+
+// 刪除排程任務
+export async function deleteScheduledTask(taskId: string): Promise<void> {
+  const taskRef = ref(database, `${TASK_SCHEDULER_PATH}/${taskId}`);
+  await remove(taskRef);
+}
+
+// 根據狀態取得任務
+export async function getScheduledTasksByStatus(status: string): Promise<ScheduledTask[]> {
+  const tasks = await getScheduledTasks();
+  return tasks.filter(task => task.status === status);
+}
+
 export { database, app };

@@ -10,6 +10,25 @@ export interface TaskConfig {
   lastCompleted: string | null;
 }
 
+// Claude Task Scheduler 任務類型
+export type ScheduledTaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'failed_retry';
+
+export interface ScheduledTask {
+  id: string;
+  name: string;
+  goal: string;
+  prompt: string;
+  trigger_time: string;
+  status: ScheduledTaskStatus;
+  retry_count: number;
+  max_retries: number;
+  result_summary: string | null;
+  created_at: string;
+  last_executed_at: string | null;
+  next_task_id: string | null;
+  parent_task_id: string | null;
+}
+
 // 監控結果類型
 export interface MonitorResult {
   siteStatus?: number;
@@ -46,4 +65,31 @@ export const scheduleLabels: Record<string, string> = {
   weekly: '每週',
   monthly: '每月',
   once: '一次性',
+};
+
+// 任務狀態顯示
+export const taskStatusLabels: Record<ScheduledTaskStatus, string> = {
+  pending: '待執行',
+  running: '執行中',
+  completed: '已完成',
+  failed: '失敗',
+  failed_retry: '重試中',
+};
+
+export const taskStatusColors: Record<ScheduledTaskStatus, typeof statusColors.success> = {
+  pending: {
+    bg: 'bg-gray-100',
+    text: 'text-gray-800',
+    border: 'border-gray-200',
+    dot: 'bg-gray-500',
+  },
+  running: {
+    bg: 'bg-blue-100',
+    text: 'text-blue-800',
+    border: 'border-blue-200',
+    dot: 'bg-blue-500',
+  },
+  completed: statusColors.success,
+  failed: statusColors.error,
+  failed_retry: statusColors.warning,
 };
