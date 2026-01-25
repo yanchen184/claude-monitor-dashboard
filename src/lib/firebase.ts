@@ -406,4 +406,45 @@ export async function getScheduledTasksByStatus(status: string): Promise<Schedul
   return tasks.filter(task => task.status === status);
 }
 
+// 建立新的排程任務
+export interface CreateTaskInput {
+  name: string;
+  goal: string;
+  prompt: string;
+  trigger_time: string;
+  max_retries?: number;
+  retry_delay_minutes?: number;
+  timeout_seconds?: number;
+}
+
+export async function createScheduledTask(input: CreateTaskInput): Promise<ScheduledTask> {
+  const taskId = `task_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+  const now = new Date().toISOString();
+
+  const newTask: ScheduledTask = {
+    id: taskId,
+    name: input.name,
+    goal: input.goal,
+    prompt: input.prompt,
+    trigger_time: input.trigger_time,
+    status: 'pending',
+    retry_count: 0,
+    max_retries: input.max_retries ?? 3,
+    retry_delay_minutes: input.retry_delay_minutes ?? 5,
+    timeout_seconds: input.timeout_seconds ?? 120,
+    result_summary: null,
+    created_at: now,
+    last_executed_at: null,
+    execution_history: [],
+    additional_prompt: null,
+    next_task_id: null,
+    parent_task_id: null,
+  };
+
+  const taskRef = ref(database, `${TASK_SCHEDULER_PATH}/${taskId}`);
+  await set(taskRef, newTask);
+
+  return newTask;
+}
+
 export { database, app };

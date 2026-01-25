@@ -1,11 +1,13 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Header, StatsCard, WorkflowDiagram, ConfirmModal, ScheduledTaskTable, TaskDetailModal, StatusFilter } from './components';
+import { Header, StatsCard, WorkflowDiagram, ConfirmModal, ScheduledTaskTable, TaskDetailModal, StatusFilter, CreateTaskModal } from './components';
+import { type NewTaskData } from './components/CreateTaskModal';
 import { type FilterStatus } from './components/StatusFilter';
 import {
   subscribeToScheduledTasks,
   deleteScheduledTask,
   updateScheduledTask,
   rescheduleFailedTask,
+  createScheduledTask,
 } from './lib/firebase';
 import { type ScheduledTask } from './lib/types';
 
@@ -24,6 +26,9 @@ function App() {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [taskToDelete, setTaskToDelete] = useState<ScheduledTask | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+
+  // 建立任務 Modal 狀態
+  const [createModalOpen, setCreateModalOpen] = useState(false);
 
   // 訂閱 Firebase 排程任務更新
   useEffect(() => {
@@ -139,6 +144,19 @@ function App() {
       // 其他狀態只更新額外提示詞
       await handleUpdateTask(taskId, { additional_prompt: additionalPrompt });
     }
+  };
+
+  // 建立新任務
+  const handleCreateTask = async (taskData: NewTaskData) => {
+    await createScheduledTask({
+      name: taskData.name,
+      goal: taskData.goal,
+      prompt: taskData.prompt,
+      trigger_time: taskData.trigger_time,
+      max_retries: taskData.max_retries,
+      retry_delay_minutes: taskData.retry_delay_minutes,
+      timeout_seconds: taskData.timeout_seconds,
+    });
   };
 
   // 計算統計數據
@@ -261,6 +279,17 @@ function App() {
                     <span className="ml-2 text-sm font-normal text-green-600">(Firebase 即時同步)</span>
                   )}
                 </h2>
+                <button
+                  onClick={() => setCreateModalOpen(true)}
+                  className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white
+                    bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                      d="M12 4v16m8-8H4" />
+                  </svg>
+                  建立任務
+                </button>
               </div>
               {tasksLoading ? (
                 <div className="bg-white rounded-xl shadow-md p-8 text-center">
@@ -304,11 +333,18 @@ function App() {
         isLoading={deleteLoading}
       />
 
+      {/* 建立任務 Modal */}
+      <CreateTaskModal
+        isOpen={createModalOpen}
+        onClose={() => setCreateModalOpen(false)}
+        onCreate={handleCreateTask}
+      />
+
       {/* Footer */}
       <footer className="bg-white border-t mt-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
           <p className="text-center text-gray-500 text-sm">
-            Claude Task Scheduler v2.0.0 |
+            Claude Task Scheduler v2.5.0 |
             <a
               href="https://github.com/yanchen184"
               target="_blank"

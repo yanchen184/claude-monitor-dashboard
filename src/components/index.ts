@@ -10,3 +10,4 @@ export { ConfirmModal } from './ConfirmModal';
 export { ScheduledTaskTable } from './ScheduledTaskTable';
 export { TaskDetailModal } from './TaskDetailModal';
 export { StatusFilter } from './StatusFilter';
+export { CreateTaskModal } from './CreateTaskModal';
