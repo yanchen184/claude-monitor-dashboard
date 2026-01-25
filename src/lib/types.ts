@@ -13,6 +13,17 @@ export interface TaskConfig {
 // Claude Task Scheduler 任務類型
 export type ScheduledTaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'failed_retry';
 
+// 執行歷史記錄
+export interface ExecutionRecord {
+  timestamp: string;
+  attempt: number;
+  success: boolean;
+  goal_achieved: boolean;
+  output_preview: string | null;
+  summary: string;
+  action_taken: string | null;
+}
+
 export interface ScheduledTask {
   id: string;
   name: string;
@@ -22,9 +33,12 @@ export interface ScheduledTask {
   status: ScheduledTaskStatus;
   retry_count: number;
   max_retries: number;
+  retry_delay_minutes: number;      // 重試間隔（分鐘）
+  timeout_seconds: number;          // CLI 執行逾時（秒）
   result_summary: string | null;
   created_at: string;
   last_executed_at: string | null;
+  execution_history: ExecutionRecord[];  // 執行歷史
   next_task_id: string | null;
   parent_task_id: string | null;
 }

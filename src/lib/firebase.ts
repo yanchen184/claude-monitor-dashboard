@@ -352,6 +352,25 @@ export async function deleteScheduledTask(taskId: string): Promise<void> {
   await remove(taskRef);
 }
 
+// 更新排程任務（部分更新）
+export async function updateScheduledTask(
+  taskId: string,
+  updates: Partial<Pick<ScheduledTask, 'max_retries' | 'retry_delay_minutes' | 'timeout_seconds'>>
+): Promise<void> {
+  const taskRef = ref(database, `${TASK_SCHEDULER_PATH}/${taskId}`);
+  const snapshot = await get(taskRef);
+
+  if (!snapshot.exists()) {
+    throw new Error(`Task ${taskId} not found`);
+  }
+
+  const task = snapshot.val();
+  await set(taskRef, {
+    ...task,
+    ...updates,
+  });
+}
+
 // 根據狀態取得任務
 export async function getScheduledTasksByStatus(status: string): Promise<ScheduledTask[]> {
   const tasks = await getScheduledTasks();

@@ -4,6 +4,7 @@ import { type FilterStatus } from './components/StatusFilter';
 import {
   subscribeToScheduledTasks,
   deleteScheduledTask,
+  updateScheduledTask,
 } from './lib/firebase';
 import { type ScheduledTask } from './lib/types';
 
@@ -109,6 +110,20 @@ function App() {
   // 從詳情頁刪除任務
   const handleDeleteFromDetail = (taskId: string) => {
     handleDeleteClick(taskId);
+  };
+
+  // 更新任務設定
+  const handleUpdateTask = async (
+    taskId: string,
+    updates: Partial<Pick<ScheduledTask, 'max_retries' | 'retry_delay_minutes' | 'timeout_seconds'>>
+  ) => {
+    try {
+      await updateScheduledTask(taskId, updates);
+      // Firebase 會自動同步更新，不需要手動更新 state
+    } catch (error) {
+      console.error('Failed to update task:', error);
+      throw error; // 讓 Modal 知道更新失敗
+    }
   };
 
   // 計算統計數據
@@ -256,6 +271,7 @@ function App() {
         task={selectedTask}
         onClose={handleCloseDetail}
         onDelete={handleDeleteFromDetail}
+        onUpdate={handleUpdateTask}
         isDeleting={deleteLoading && selectedTask?.id === taskToDelete?.id}
       />
 
