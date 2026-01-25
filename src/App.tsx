@@ -1,82 +1,32 @@
-import { useState, useEffect } from 'react';
-import { Header, TaskTable, LogTable, LogDetail, StatsCard, WorkflowDiagram, ConfirmModal, AddTaskModal } from './components';
-import { type TaskFormData } from './components/AddTaskModal';
+import { useState, useEffect, useMemo } from 'react';
+import { Header, StatsCard, WorkflowDiagram, ConfirmModal, ScheduledTaskTable, TaskDetailModal, StatusFilter } from './components';
+import { type FilterStatus } from './components/StatusFilter';
 import {
-  getMonitorLogs,
-  deleteMonitorTask,
-  updateTaskNextRun,
-  addMonitorTask,
-  subscribeToTasks,
-  type MonitorLog,
-  type MonitorTask
+  subscribeToScheduledTasks,
+  deleteScheduledTask,
 } from './lib/firebase';
-
-// 模擬日誌資料（實際使用時從 Firebase 取得）
-const fallbackLogs: MonitorLog[] = [
-  {
-    id: '1',
-    taskId: 'seo-ai-lecturer',
-    taskName: 'AI講師陳彥彤 SEO 監控',
-    executedAt: '2026-01-24T10:30:00+08:00',
-    status: 'success',
-    results: {
-      siteStatus: 200,
-      responseTime: 450,
-      keywordRanking: {
-        'AI講師': '未收錄',
-        'AI講師陳彥彤': '未收錄',
-      },
-    },
-    conclusion: '網站運行正常，Google 尚未收錄，建議提交 Search Console',
-    nextActions: [
-      '提交 sitemap 到 Google Search Console',
-      '在社群媒體分享網站連結',
-    ],
-  },
-  {
-    id: '2',
-    taskId: 'seo-java-concurrency',
-    taskName: 'Java 高併發完全指南 SEO 監控',
-    executedAt: '2026-01-24T11:50:00+08:00',
-    status: 'success',
-    results: {
-      siteStatus: 200,
-      responseTime: 380,
-      keywordRanking: {
-        'Java 高併發': '未收錄',
-        'Java 併發指南': '未收錄',
-      },
-    },
-    conclusion: '網站運行正常，SEO 優化進行中',
-    nextActions: [
-      '增加反向連結',
-      '優化頁面載入速度',
-    ],
-  },
-];
+import { type ScheduledTask } from './lib/types';
 
 function App() {
   const [activeTab, setActiveTab] = useState<'dashboard' | 'workflow'>('dashboard');
-  const [logs, setLogs] = useState<MonitorLog[]>(fallbackLogs);
-  const [selectedLog, setSelectedLog] = useState<MonitorLog | null>(null);
-  const [loading, setLoading] = useState(false);
 
-  // Firebase 任務狀態
-  const [tasks, setTasks] = useState<MonitorTask[]>([]);
+  // 排程任務狀態
+  const [tasks, setTasks] = useState<ScheduledTask[]>([]);
   const [tasksLoading, setTasksLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<FilterStatus>('all');
+
+  // 任務詳情 Modal 狀態
+  const [selectedTask, setSelectedTask] = useState<ScheduledTask | null>(null);
 
   // 刪除任務相關狀態
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
-  const [taskToDelete, setTaskToDelete] = useState<MonitorTask | null>(null);
+  const [taskToDelete, setTaskToDelete] = useState<ScheduledTask | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
-  // 新增任務相關狀態
-  const [addModalOpen, setAddModalOpen] = useState(false);
-
-  // 訂閱 Firebase 任務更新
+  // 訂閱 Firebase 排程任務更新
   useEffect(() => {
     setTasksLoading(true);
-    const unsubscribe = subscribeToTasks((firebaseTasks) => {
+    const unsubscribe = subscribeToScheduledTasks((firebaseTasks) => {
       setTasks(firebaseTasks);
       setTasksLoading(false);
     });
@@ -87,27 +37,41 @@ function App() {
     };
   }, []);
 
-  // 載入日誌
-  useEffect(() => {
-    const loadLogs = async () => {
-      setLoading(true);
-      try {
-        const fetchedLogs = await getMonitorLogs();
-        if (fetchedLogs.length > 0) {
-          setLogs(fetchedLogs);
-        }
-      } catch (error) {
-        console.error('Failed to load logs:', error);
-        // 使用模擬資料
-      } finally {
-        setLoading(false);
-      }
+  // 根據狀態篩選任務
+  const filteredTasks = useMemo(() => {
+    if (statusFilter === 'all') return tasks;
+    return tasks.filter(task => task.status === statusFilter);
+  }, [tasks, statusFilter]);
+
+  // 計算各狀態數量
+  const statusCounts = useMemo(() => {
+    const counts: Record<FilterStatus, number> = {
+      all: tasks.length,
+      pending: 0,
+      running: 0,
+      completed: 0,
+      failed: 0,
+      failed_retry: 0,
     };
 
-    loadLogs();
-  }, []);
+    tasks.forEach(task => {
+      counts[task.status]++;
+    });
 
-  // 刪除任務處理器
+    return counts;
+  }, [tasks]);
+
+  // 選擇任務查看詳情
+  const handleSelectTask = (task: ScheduledTask) => {
+    setSelectedTask(task);
+  };
+
+  // 關閉任務詳情
+  const handleCloseDetail = () => {
+    setSelectedTask(null);
+  };
+
+  // 刪除任務處理器（從表格或詳情頁觸發）
   const handleDeleteClick = (taskId: string) => {
     const task = tasks.find(t => t.id === taskId);
     if (task) {
@@ -116,14 +80,19 @@ function App() {
     }
   };
 
+  // 確認刪除
   const handleDeleteConfirm = async () => {
     if (!taskToDelete) return;
 
     setDeleteLoading(true);
     try {
-      await deleteMonitorTask(taskToDelete.id);
+      await deleteScheduledTask(taskToDelete.id);
       setDeleteModalOpen(false);
       setTaskToDelete(null);
+      // 如果是從詳情頁刪除的，也關閉詳情頁
+      if (selectedTask?.id === taskToDelete.id) {
+        setSelectedTask(null);
+      }
     } catch (error) {
       console.error('Failed to delete task:', error);
     } finally {
@@ -131,34 +100,35 @@ function App() {
     }
   };
 
+  // 取消刪除
   const handleDeleteCancel = () => {
     setDeleteModalOpen(false);
     setTaskToDelete(null);
   };
 
-  // 更新任務執行時間處理器
-  const handleUpdateNextRun = async (taskId: string, nextRun: string) => {
-    try {
-      await updateTaskNextRun(taskId, nextRun);
-    } catch (error) {
-      console.error('Failed to update task next run:', error);
-    }
+  // 從詳情頁刪除任務
+  const handleDeleteFromDetail = (taskId: string) => {
+    handleDeleteClick(taskId);
   };
 
-  // 新增任務處理器
-  const handleAddTask = async (taskData: TaskFormData) => {
-    await addMonitorTask(taskData);
-  };
+  // 計算統計數據
+  const pendingCount = statusCounts.pending;
+  const runningCount = statusCounts.running;
+  const completedCount = statusCounts.completed;
+  const failedCount = statusCounts.failed + statusCounts.failed_retry;
 
-  // 計算統計
-  const totalTasks = tasks.length;
-  const successCount = logs.filter(log => log.status === 'success').length;
-  const totalLogs = logs.length;
-  const successRate = totalLogs > 0 ? Math.round((successCount / totalLogs) * 100) : 0;
+  // 找到下一個即將執行的任務
+  const nextPendingTask = useMemo(() => {
+    const pendingTasks = tasks.filter(t => t.status === 'pending');
+    if (pendingTasks.length === 0) return null;
+    return pendingTasks.reduce((earliest, task) => {
+      return new Date(task.trigger_time) < new Date(earliest.trigger_time) ? task : earliest;
+    });
+  }, [tasks]);
 
   return (
     <div className="min-h-screen bg-gray-100">
-      <Header title="監控儀表板" />
+      <Header title="Claude Task Scheduler" />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Tab 導航 */}
@@ -167,7 +137,7 @@ function App() {
             onClick={() => setActiveTab('dashboard')}
             className={`px-6 py-3 font-medium transition-colors ${activeTab === 'dashboard' ? 'border-b-2 border-primary-600 text-primary-600' : 'text-gray-500 hover:text-gray-700'}`}
           >
-            監控儀表板
+            排程儀表板
           </button>
           <button
             onClick={() => setActiveTab('workflow')}
@@ -180,98 +150,119 @@ function App() {
         {/* 根據 activeTab 顯示不同內容 */}
         {activeTab === 'dashboard' ? (
           <>
-        {/* 統計卡片 */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <StatsCard
-            title="監控任務"
-            value={totalTasks}
-            subtitle="目前追蹤中"
-            icon="tasks"
-            color="blue"
-          />
-          <StatsCard
-            title="成功率"
-            value={`${successRate}%`}
-            subtitle={`${successCount}/${totalLogs} 次執行成功`}
-            icon="success"
-            color="green"
-          />
-          <StatsCard
-            title="執行記錄"
-            value={totalLogs}
-            subtitle="總執行次數"
-            icon="logs"
-            color="purple"
-          />
-          <StatsCard
-            title="最近執行"
-            value={logs.length > 0 ? new Date(logs[0].executedAt).toLocaleDateString('zh-TW') : '-'}
-            subtitle={logs.length > 0 ? logs[0].taskName : '尚無記錄'}
-            icon="time"
-            color="orange"
-          />
-        </div>
+            {/* 統計卡片 */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+              <StatsCard
+                title="待執行"
+                value={pendingCount}
+                subtitle="排隊等待中"
+                icon="tasks"
+                color="blue"
+              />
+              <StatsCard
+                title="執行中"
+                value={runningCount}
+                subtitle="正在處理"
+                icon="time"
+                color="orange"
+              />
+              <StatsCard
+                title="已完成"
+                value={completedCount}
+                subtitle="成功執行"
+                icon="success"
+                color="green"
+              />
+              <StatsCard
+                title="失敗"
+                value={failedCount}
+                subtitle="需要關注"
+                icon="logs"
+                color="purple"
+              />
+            </div>
 
-        {/* 任務列表 */}
-        <section className="mb-8">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-xl font-bold text-gray-800">
-              監控任務
-              {tasks.length > 0 && (
-                <span className="ml-2 text-sm font-normal text-green-600">(Firebase 即時同步)</span>
+            {/* 下一個任務提示 */}
+            {nextPendingTask && (
+              <div className="bg-gradient-to-r from-primary-500 to-primary-600 rounded-xl p-4 mb-6 text-white shadow-lg">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center">
+                    <div className="bg-white/20 rounded-lg p-3 mr-4">
+                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <p className="text-sm text-white/80">下一個任務</p>
+                      <p className="font-semibold">{nextPendingTask.name}</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm text-white/80">排定時間</p>
+                    <p className="font-mono">
+                      {new Date(nextPendingTask.trigger_time).toLocaleString('zh-TW', {
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: false
+                      })}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 狀態篩選 */}
+            <section className="mb-6">
+              <StatusFilter
+                currentFilter={statusFilter}
+                onFilterChange={setStatusFilter}
+                counts={statusCounts}
+              />
+            </section>
+
+            {/* 任務列表 */}
+            <section className="mb-8">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-xl font-bold text-gray-800">
+                  排程任務
+                  {tasks.length > 0 && (
+                    <span className="ml-2 text-sm font-normal text-green-600">(Firebase 即時同步)</span>
+                  )}
+                </h2>
+              </div>
+              {tasksLoading ? (
+                <div className="bg-white rounded-xl shadow-md p-8 text-center">
+                  <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 mx-auto"></div>
+                  <p className="mt-4 text-gray-500">載入任務中...</p>
+                </div>
+              ) : (
+                <ScheduledTaskTable
+                  tasks={filteredTasks}
+                  onSelectTask={handleSelectTask}
+                  onDeleteTask={handleDeleteClick}
+                />
               )}
-            </h2>
-            <button
-              onClick={() => setAddModalOpen(true)}
-              className="flex items-center px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors shadow-sm"
-            >
-              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-              </svg>
-              新增任務
-            </button>
-          </div>
-          {tasksLoading ? (
-            <div className="bg-white rounded-xl shadow-md p-8 text-center">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 mx-auto"></div>
-              <p className="mt-4 text-gray-500">載入任務中...</p>
-            </div>
-          ) : (
-            <TaskTable
-              tasks={tasks}
-              onDeleteTask={handleDeleteClick}
-              onUpdateNextRun={handleUpdateNextRun}
-            />
-          )}
-        </section>
-
-        {/* 執行記錄 */}
-        <section>
-          <h2 className="text-xl font-bold text-gray-800 mb-4">執行記錄</h2>
-          {loading ? (
-            <div className="bg-white rounded-xl shadow-md p-8 text-center">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 mx-auto"></div>
-              <p className="mt-4 text-gray-500">載入中...</p>
-            </div>
-          ) : (
-            <LogTable logs={logs} onSelectLog={setSelectedLog} />
-          )}
-        </section>
+            </section>
           </>
         ) : (
           <WorkflowDiagram />
         )}
       </main>
 
-      {/* 日誌詳情 Modal */}
-      {selectedLog && (
-        <LogDetail log={selectedLog} onClose={() => setSelectedLog(null)} />
-      )}
+      {/* 任務詳情 Modal */}
+      <TaskDetailModal
+        task={selectedTask}
+        onClose={handleCloseDetail}
+        onDelete={handleDeleteFromDetail}
+        isDeleting={deleteLoading && selectedTask?.id === taskToDelete?.id}
+      />
 
       {/* 刪除確認 Modal */}
       <ConfirmModal
         isOpen={deleteModalOpen}
-        title="刪除監控任務"
+        title="刪除排程任務"
         message={`確定要刪除任務「${taskToDelete?.name || ''}」嗎？此操作無法復原。`}
         confirmText="刪除"
         cancelText="取消"
@@ -281,18 +272,11 @@ function App() {
         isLoading={deleteLoading}
       />
 
-      {/* 新增任務 Modal */}
-      <AddTaskModal
-        isOpen={addModalOpen}
-        onClose={() => setAddModalOpen(false)}
-        onSubmit={handleAddTask}
-      />
-
       {/* Footer */}
       <footer className="bg-white border-t mt-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
           <p className="text-center text-gray-500 text-sm">
-            Claude Code 監控系統 v1.2.0 |
+            Claude Task Scheduler v2.0.0 |
             <a
               href="https://github.com/yanchen184"
               target="_blank"
