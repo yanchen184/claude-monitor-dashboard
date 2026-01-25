@@ -487,16 +487,9 @@ export function ScheduledTaskTable({
     );
   }
 
-  // 按狀態排序：failed > running > pending > completed
+  // 按觸發時間排序：時間近的在前面
   const sortedTasks = [...tasks].sort((a, b) => {
-    const priority: Record<string, number> = {
-      failed: 0,
-      failed_retry: 1,
-      running: 2,
-      pending: 3,
-      completed: 4
-    };
-    return (priority[a.status] ?? 5) - (priority[b.status] ?? 5);
+    return new Date(a.trigger_time).getTime() - new Date(b.trigger_time).getTime();
   });
 
   return (
