@@ -8,17 +8,17 @@ interface ScheduledTaskTableProps {
 }
 
 // 計算剩餘時間的函數
-const getTimeRemaining = (targetTime: string): { text: string; isOverdue: boolean } => {
+const getTimeRemaining = (targetTime: string): { text: string; isTriggered: boolean } => {
   const diff = new Date(targetTime).getTime() - Date.now();
-  if (diff <= 0) return { text: '已到期', isOverdue: true };
+  if (diff <= 0) return { text: '已觸發', isTriggered: true };
 
   const mins = Math.floor(diff / 60000);
   const hrs = Math.floor(mins / 60);
   const days = Math.floor(hrs / 24);
 
-  if (days > 0) return { text: `${days}天${hrs % 24}小時`, isOverdue: false };
-  if (hrs > 0) return { text: `${hrs}小時${mins % 60}分`, isOverdue: false };
-  return { text: `${mins}分鐘`, isOverdue: false };
+  if (days > 0) return { text: `${days}天${hrs % 24}小時`, isTriggered: false };
+  if (hrs > 0) return { text: `${hrs}小時${mins % 60}分`, isTriggered: false };
+  return { text: `${mins}分鐘`, isTriggered: false };
 };
 
 // 格式化時間顯示
@@ -92,8 +92,17 @@ function ScheduledTaskRow({
         <div className="text-sm text-gray-900">
           {formatDateTime(task.trigger_time)}
         </div>
-        <div className={`text-xs mt-1 ${timeRemaining.isOverdue ? 'text-red-500' : 'text-primary-600'}`}>
-          {timeRemaining.isOverdue ? timeRemaining.text : `還有 ${timeRemaining.text}`}
+        <div className={`text-xs mt-1 flex items-center gap-1 ${timeRemaining.isTriggered ? 'text-green-600' : 'text-primary-600'}`}>
+          {timeRemaining.isTriggered ? (
+            <>
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+              {timeRemaining.text}
+            </>
+          ) : (
+            `還有 ${timeRemaining.text}`
+          )}
         </div>
       </td>
 

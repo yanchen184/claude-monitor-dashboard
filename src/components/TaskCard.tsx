@@ -15,7 +15,7 @@ interface TaskCardProps {
 // 計算剩餘時間的函數
 const getTimeRemaining = (targetTime: string): string => {
   const diff = new Date(targetTime).getTime() - Date.now();
-  if (diff <= 0) return '(已到期)';
+  if (diff <= 0) return '(✓ 已執行)';
 
   const mins = Math.floor(diff / 60000);
   const hrs = Math.floor(mins / 60);
