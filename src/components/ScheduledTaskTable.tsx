@@ -114,10 +114,12 @@ function ExecutionHistoryItem({ record, isLatest }: {
 function AdditionalPromptInput({
   taskId,
   currentPrompt,
+  isFailed,
   onSave,
 }: {
   taskId: string;
   currentPrompt: string | null;
+  isFailed: boolean;
   onSave?: (taskId: string, prompt: string) => Promise<void>;
 }) {
   const [prompt, setPrompt] = useState(currentPrompt || '');
@@ -143,7 +145,7 @@ function AdditionalPromptInput({
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
             d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
         </svg>
-        額外提示詞（下次重試時會加入）
+        額外提示詞{isFailed ? '（存檔後自動排程於 1 分鐘後重試）' : '（下次重試時會加入）'}
       </label>
       <textarea
         value={prompt}
@@ -155,7 +157,9 @@ function AdditionalPromptInput({
       />
       <div className="flex justify-between items-center mt-3">
         <span className="text-xs text-gray-500">
-          提示：成功執行後會自動清除
+          {isFailed
+            ? '存檔後任務會自動重新排程，於下一分鐘執行'
+            : '提示：成功執行後會自動清除'}
         </span>
         <button
           onClick={handleSave}
@@ -163,10 +167,12 @@ function AdditionalPromptInput({
           className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
             saved
               ? 'bg-emerald-600 text-white'
-              : 'bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed'
+              : isFailed
+                ? 'bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed'
+                : 'bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed'
           }`}
         >
-          {isSaving ? '儲存中...' : saved ? '已儲存' : '儲存提示詞'}
+          {isSaving ? '處理中...' : saved ? '已排程' : isFailed ? '存檔並重新排程' : '儲存提示詞'}
         </button>
       </div>
     </div>
@@ -419,6 +425,7 @@ function ExpandableTaskRow({
             <AdditionalPromptInput
               taskId={task.id}
               currentPrompt={task.additional_prompt}
+              isFailed={isFailed}
               onSave={onUpdateAdditionalPrompt}
             />
           )}

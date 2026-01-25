@@ -371,6 +371,35 @@ export async function updateScheduledTask(
   });
 }
 
+// 重新排程失敗的任務（設定額外提示詞後自動重新排程）
+export async function rescheduleFailedTask(
+  taskId: string,
+  additionalPrompt: string
+): Promise<void> {
+  const taskRef = ref(database, `${TASK_SCHEDULER_PATH}/${taskId}`);
+  const snapshot = await get(taskRef);
+
+  if (!snapshot.exists()) {
+    throw new Error(`Task ${taskId} not found`);
+  }
+
+  const task = snapshot.val() as ScheduledTask;
+
+  // 設定下一分鐘的執行時間
+  const nextMinute = new Date();
+  nextMinute.setMinutes(nextMinute.getMinutes() + 1);
+  nextMinute.setSeconds(0);
+  nextMinute.setMilliseconds(0);
+
+  await set(taskRef, {
+    ...task,
+    additional_prompt: additionalPrompt,
+    status: 'pending',
+    trigger_time: nextMinute.toISOString(),
+    // 不重置 retry_count，讓歷史記錄保持完整
+  });
+}
+
 // 根據狀態取得任務
 export async function getScheduledTasksByStatus(status: string): Promise<ScheduledTask[]> {
   const tasks = await getScheduledTasks();

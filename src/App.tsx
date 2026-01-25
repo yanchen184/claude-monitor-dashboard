@@ -5,6 +5,7 @@ import {
   subscribeToScheduledTasks,
   deleteScheduledTask,
   updateScheduledTask,
+  rescheduleFailedTask,
 } from './lib/firebase';
 import { type ScheduledTask } from './lib/types';
 
@@ -126,9 +127,18 @@ function App() {
     }
   };
 
-  // 更新額外提示詞
+  // 更新額外提示詞（失敗任務會自動重新排程到下一分鐘）
   const handleUpdateAdditionalPrompt = async (taskId: string, additionalPrompt: string) => {
-    await handleUpdateTask(taskId, { additional_prompt: additionalPrompt });
+    const task = tasks.find(t => t.id === taskId);
+    if (!task) return;
+
+    // 如果任務是失敗狀態，使用 rescheduleFailedTask 自動重新排程
+    if (task.status === 'failed' || task.status === 'failed_retry') {
+      await rescheduleFailedTask(taskId, additionalPrompt);
+    } else {
+      // 其他狀態只更新額外提示詞
+      await handleUpdateTask(taskId, { additional_prompt: additionalPrompt });
+    }
   };
 
   // 計算統計數據
