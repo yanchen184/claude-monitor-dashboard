@@ -1,7 +1,8 @@
 import { initializeApp } from 'firebase/app';
+import { getAuth, signInAnonymously } from 'firebase/auth';
 import {
   getDatabase,
-  ref,
+  ref as dbRef,
   push,
   get,
   set,
@@ -9,7 +10,9 @@ import {
   query,
   orderByChild,
   limitToLast,
-  onValue
+  onValue,
+  type DatabaseReference,
+  type DataSnapshot
 } from 'firebase/database';
 
 // Firebase 配置 - 使用 forbidden-beauty 專案
@@ -27,6 +30,49 @@ const firebaseConfig = {
 // 初始化 Firebase
 const app = initializeApp(firebaseConfig);
 const database = getDatabase(app);
+const auth = getAuth(app);
+
+// Realtime Database 規則要求 auth != null，所有讀寫前先完成匿名登入
+async function signIn(): Promise<void> {
+  await auth.authStateReady();
+  if (!auth.currentUser) {
+    await signInAnonymously(auth);
+  }
+}
+
+const authReady: Promise<void> = signIn().catch((error: unknown) => {
+  console.error('Firebase 匿名登入失敗:', error);
+  throw error;
+});
+
+async function ref(path: string): Promise<DatabaseReference> {
+  await authReady;
+  return dbRef(database, path);
+}
+
+function subscribeAfterAuth(
+  path: string,
+  onData: (snapshot: DataSnapshot) => void
+): () => void {
+  let unsubscribe: (() => void) | null = null;
+  let cancelled = false;
+
+  ref(path)
+    .then((r) => {
+      if (cancelled) return;
+      unsubscribe = onValue(r, onData, (error) => {
+        console.error(`訂閱 ${path} 失敗:`, error);
+      });
+    })
+    .catch((error: unknown) => {
+      console.error(`訂閱 ${path} 前登入失敗:`, error);
+    });
+
+  return () => {
+    cancelled = true;
+    unsubscribe?.();
+  };
+}
 
 // 監控任務類型
 export interface MonitorTask {
@@ -64,7 +110,7 @@ export interface TaskStats {
 
 // 寫入監控日誌
 export async function writeMonitorLog(log: Omit<MonitorLog, 'id'>): Promise<string> {
-  const logsRef = ref(database, 'claude-monitor/logs');
+  const logsRef = await ref('claude-monitor/logs');
   const newLogRef = await push(logsRef, log);
 
   // 更新任務統計
@@ -75,7 +121,7 @@ export async function writeMonitorLog(log: Omit<MonitorLog, 'id'>): Promise<stri
 
 // 更新任務統計
 async function updateTaskStats(taskId: string, isSuccess: boolean): Promise<void> {
-  const statsRef = ref(database, `claude-monitor/tasks/${taskId}`);
+  const statsRef = await ref(`claude-monitor/tasks/${taskId}`);
   const snapshot = await get(statsRef);
 
   const currentStats: TaskStats = snapshot.exists()
@@ -93,7 +139,7 @@ async function updateTaskStats(taskId: string, isSuccess: boolean): Promise<void
 
 // 獲取監控日誌
 export async function getMonitorLogs(limit: number = 50): Promise<MonitorLog[]> {
-  const logsRef = ref(database, 'claude-monitor/logs');
+  const logsRef = await ref('claude-monitor/logs');
   const logsQuery = query(logsRef, orderByChild('executedAt'), limitToLast(limit));
   const snapshot = await get(logsQuery);
 
@@ -121,7 +167,7 @@ export async function getTaskLogs(taskId: string, limit: number = 20): Promise<M
 
 // 獲取任務統計
 export async function getTaskStats(taskId: string): Promise<TaskStats | null> {
-  const statsRef = ref(database, `claude-monitor/tasks/${taskId}`);
+  const statsRef = await ref(`claude-monitor/tasks/${taskId}`);
   const snapshot = await get(statsRef);
 
   if (!snapshot.exists()) {
@@ -133,7 +179,7 @@ export async function getTaskStats(taskId: string): Promise<TaskStats | null> {
 
 // 獲取所有任務統計
 export async function getAllTaskStats(): Promise<TaskStats[]> {
-  const statsRef = ref(database, 'claude-monitor/tasks');
+  const statsRef = await ref('claude-monitor/tasks');
   const snapshot = await get(statsRef);
 
   if (!snapshot.exists()) {
@@ -150,7 +196,7 @@ export async function getAllTaskStats(): Promise<TaskStats[]> {
 
 // 獲取所有監控任務
 export async function getMonitorTasks(): Promise<MonitorTask[]> {
-  const tasksRef = ref(database, 'claude-monitor/tasks');
+  const tasksRef = await ref('claude-monitor/tasks');
   const snapshot = await get(tasksRef);
 
   if (!snapshot.exists()) {
@@ -174,9 +220,7 @@ export async function getMonitorTasks(): Promise<MonitorTask[]> {
 
 // 即時訂閱任務更新
 export function subscribeToTasks(callback: (tasks: MonitorTask[]) => void): () => void {
-  const tasksRef = ref(database, 'claude-monitor/tasks');
-
-  const unsubscribe = onValue(tasksRef, (snapshot) => {
+  return subscribeAfterAuth('claude-monitor/tasks', (snapshot) => {
     if (!snapshot.exists()) {
       callback([]);
       return;
@@ -196,15 +240,11 @@ export function subscribeToTasks(callback: (tasks: MonitorTask[]) => void): () =
       new Date(a.nextRun || 0).getTime() - new Date(b.nextRun || 0).getTime()
     ));
   });
-
-  return unsubscribe;
 }
 
 // 即時訂閱日誌更新
 export function subscribeToLogs(callback: (logs: MonitorLog[]) => void): () => void {
-  const logsRef = ref(database, 'claude-monitor/logs');
-
-  const unsubscribe = onValue(logsRef, (snapshot) => {
+  return subscribeAfterAuth('claude-monitor/logs', (snapshot) => {
     if (!snapshot.exists()) {
       callback([]);
       return;
@@ -223,13 +263,11 @@ export function subscribeToLogs(callback: (logs: MonitorLog[]) => void): () => v
       new Date(b.executedAt).getTime() - new Date(a.executedAt).getTime()
     ));
   });
-
-  return unsubscribe;
 }
 
 // 刪除監控任務
 export async function deleteMonitorTask(taskId: string): Promise<void> {
-  const taskRef = ref(database, `claude-monitor/tasks/${taskId}`);
+  const taskRef = await ref(`claude-monitor/tasks/${taskId}`);
   await remove(taskRef);
 }
 
@@ -237,7 +275,7 @@ export async function deleteMonitorTask(taskId: string): Promise<void> {
 export async function addMonitorTask(
   task: Omit<MonitorTask, 'completed' | 'lastCompleted' | 'createdAt' | 'executing'>
 ): Promise<void> {
-  const taskRef = ref(database, `claude-monitor/tasks/${task.id}`);
+  const taskRef = await ref(`claude-monitor/tasks/${task.id}`);
   await set(taskRef, {
     ...task,
     completed: false,
@@ -249,7 +287,7 @@ export async function addMonitorTask(
 
 // 更新任務的下次執行時間
 export async function updateTaskNextRun(taskId: string, nextRun: string): Promise<void> {
-  const taskRef = ref(database, `claude-monitor/tasks/${taskId}`);
+  const taskRef = await ref(`claude-monitor/tasks/${taskId}`);
   const snapshot = await get(taskRef);
 
   if (!snapshot.exists()) {
@@ -268,7 +306,7 @@ export async function updateMonitorTask(
   taskId: string,
   updates: Partial<Pick<MonitorTask, 'name' | 'goal' | 'schedule' | 'nextRun' | 'prompt'>>
 ): Promise<void> {
-  const taskRef = ref(database, `claude-monitor/tasks/${taskId}`);
+  const taskRef = await ref(`claude-monitor/tasks/${taskId}`);
   const snapshot = await get(taskRef);
 
   if (!snapshot.exists()) {
@@ -292,7 +330,7 @@ const TASK_SCHEDULER_PATH = 'claude-task-scheduler/tasks';
 
 // 獲取所有排程任務
 export async function getScheduledTasks(): Promise<ScheduledTask[]> {
-  const tasksRef = ref(database, TASK_SCHEDULER_PATH);
+  const tasksRef = await ref(TASK_SCHEDULER_PATH);
   const snapshot = await get(tasksRef);
 
   if (!snapshot.exists()) {
@@ -312,9 +350,7 @@ export async function getScheduledTasks(): Promise<ScheduledTask[]> {
 
 // 即時訂閱排程任務更新
 export function subscribeToScheduledTasks(callback: (tasks: ScheduledTask[]) => void): () => void {
-  const tasksRef = ref(database, TASK_SCHEDULER_PATH);
-
-  const unsubscribe = onValue(tasksRef, (snapshot) => {
+  return subscribeAfterAuth(TASK_SCHEDULER_PATH, (snapshot) => {
     if (!snapshot.exists()) {
       callback([]);
       return;
@@ -330,13 +366,11 @@ export function subscribeToScheduledTasks(callback: (tasks: ScheduledTask[]) => 
       new Date(a.trigger_time).getTime() - new Date(b.trigger_time).getTime()
     ));
   });
-
-  return unsubscribe;
 }
 
 // 獲取單一排程任務
 export async function getScheduledTask(taskId: string): Promise<ScheduledTask | null> {
-  const taskRef = ref(database, `${TASK_SCHEDULER_PATH}/${taskId}`);
+  const taskRef = await ref(`${TASK_SCHEDULER_PATH}/${taskId}`);
   const snapshot = await get(taskRef);
 
   if (!snapshot.exists()) {
@@ -348,7 +382,7 @@ export async function getScheduledTask(taskId: string): Promise<ScheduledTask | 
 
 // 刪除排程任務
 export async function deleteScheduledTask(taskId: string): Promise<void> {
-  const taskRef = ref(database, `${TASK_SCHEDULER_PATH}/${taskId}`);
+  const taskRef = await ref(`${TASK_SCHEDULER_PATH}/${taskId}`);
   await remove(taskRef);
 }
 
@@ -357,7 +391,7 @@ export async function updateScheduledTask(
   taskId: string,
   updates: Partial<Pick<ScheduledTask, 'max_retries' | 'retry_delay_minutes' | 'timeout_seconds' | 'additional_prompt'>>
 ): Promise<void> {
-  const taskRef = ref(database, `${TASK_SCHEDULER_PATH}/${taskId}`);
+  const taskRef = await ref(`${TASK_SCHEDULER_PATH}/${taskId}`);
   const snapshot = await get(taskRef);
 
   if (!snapshot.exists()) {
@@ -376,7 +410,7 @@ export async function rescheduleFailedTask(
   taskId: string,
   additionalPrompt: string
 ): Promise<void> {
-  const taskRef = ref(database, `${TASK_SCHEDULER_PATH}/${taskId}`);
+  const taskRef = await ref(`${TASK_SCHEDULER_PATH}/${taskId}`);
   const snapshot = await get(taskRef);
 
   if (!snapshot.exists()) {
@@ -441,7 +475,7 @@ export async function createScheduledTask(input: CreateTaskInput): Promise<Sched
     parent_task_id: null,
   };
 
-  const taskRef = ref(database, `${TASK_SCHEDULER_PATH}/${taskId}`);
+  const taskRef = await ref(`${TASK_SCHEDULER_PATH}/${taskId}`);
   await set(taskRef, newTask);
 
   return newTask;
