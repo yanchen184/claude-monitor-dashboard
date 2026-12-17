@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, signInAnonymously } from 'firebase/auth';
+import { getAuth } from 'firebase/auth';
 import {
   getDatabase,
   ref as dbRef,
@@ -32,21 +32,11 @@ const app = initializeApp(firebaseConfig);
 const database = getDatabase(app);
 const auth = getAuth(app);
 
-// Realtime Database 規則要求 auth != null，所有讀寫前先完成匿名登入
-async function signIn(): Promise<void> {
-  await auth.authStateReady();
-  if (!auth.currentUser) {
-    await signInAnonymously(auth);
-  }
-}
-
-const authReady: Promise<void> = signIn().catch((error: unknown) => {
-  console.error('Firebase 匿名登入失敗:', error);
-  throw error;
-});
+// Realtime Database 規則只允許 ALLOWED_EMAIL 帳號的 uid 讀寫；AuthGate 確認登入後才渲染 App
+export const ALLOWED_EMAIL = 'bobchen184@gmail.com';
 
 async function ref(path: string): Promise<DatabaseReference> {
-  await authReady;
+  await auth.authStateReady();
   return dbRef(database, path);
 }
 
@@ -65,7 +55,7 @@ function subscribeAfterAuth(
       });
     })
     .catch((error: unknown) => {
-      console.error(`訂閱 ${path} 前登入失敗:`, error);
+      console.error(`訂閱 ${path} 前取得登入狀態失敗:`, error);
     });
 
   return () => {
@@ -481,4 +471,4 @@ export async function createScheduledTask(input: CreateTaskInput): Promise<Sched
   return newTask;
 }
 
-export { database, app };
+export { database, app, auth };
